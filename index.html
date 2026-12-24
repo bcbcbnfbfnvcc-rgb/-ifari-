@@ -6,40 +6,48 @@
 <title>Canlı mahnı sifarişi</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:-apple-system,system-ui,sans-serif;color:#fff;background:linear-gradient(#2f5da4,#4a76ba 40%,#132343) fixed;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-main{max-width:520px;margin:auto}
-h1{font-size:22px;margin:0 0 12px}
-h2{font-size:19px;color:#ffe2ad;margin:24px 0 8px}
-form{display:flex;gap:8px}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif}
+#card{container-type:inline-size;width:min(100%,177vh);aspect-ratio:1179/663;position:relative;overflow:hidden;background:linear-gradient(#2f5da4,#4a76ba 52%,#28497c 62%,#132343);text-shadow:0 1px 4px #0006}
+#card>*{position:absolute;margin:0}
+#status{top:1.2cqw;left:0;right:0;text-align:center;font-size:1.2cqw;opacity:.6}
+#time{top:1.2cqw;right:1.5cqw;background:#1b2f52;border-radius:1cqw;padding:.8cqw 1.1cqw;font-size:1.6cqw;font-weight:700}
+#time:empty{display:none}
+#now{top:4cqw;left:4cqw;width:52cqw}
+.label{color:#ffe2ad;font-size:1.7cqw;font-weight:700;letter-spacing:.2em}
+#title{font-size:3.6cqw;font-weight:800;line-height:1.15;margin:.8cqw 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#artist{font-size:2.3cqw;font-weight:700}
+#side{top:5.5cqw;left:59.5cqw;right:3cqw;max-height:32cqw;overflow:hidden}
+h2{margin:0 0 1cqw;font-size:2.5cqw;color:#ffe2ad}
+#queue{margin:0;padding:0;list-style:none;font-size:1.5cqw}
+#queue li{margin-bottom:.8cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#who{left:4cqw;bottom:2.5cqw;display:flex;align-items:center;gap:2.2cqw}
+img{width:16cqw;height:16cqw;border-radius:50%;border:.4cqw solid #f2b96b;background:#fff}
+#user{font-size:3.6cqw;font-weight:800;margin-top:.6cqw;max-width:34cqw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hint{right:3.5cqw;bottom:3cqw;font-size:2.2cqw;font-weight:700}
+#hint b{color:#f2b96b}
+form{display:flex;gap:8px;width:100%;padding:12px}
 input,button{font:inherit;font-size:16px;border:0;border-radius:10px;padding:12px}
 input{flex:1;min-width:0}
 button{background:#f2b96b;color:#132343;font-weight:700}
-#status{opacity:.8;font-size:14px}
-#video{aspect-ratio:16/9;background:#0d1a33;border-radius:12px;overflow:hidden}
+#play{margin-top:16px}
+#video{position:fixed;left:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none}
+#video.show{position:static;opacity:1;pointer-events:auto;margin-top:12px}
 #video iframe{width:100%;height:100%}
-#title{font-size:22px;font-weight:800;margin:14px 0 4px;overflow-wrap:anywhere}
-.row{display:flex;align-items:center;gap:12px;margin:14px 0}
-img{width:56px;height:56px;border-radius:50%;border:3px solid #f2b96b}
-.row button{margin-left:auto}
-li{margin-bottom:10px;overflow-wrap:anywhere}
-small{display:block;opacity:.75}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<main>
-<h1>Canlı mahnı sifarişi</h1>
-<form id="form"><input id="ch" placeholder="YouTube adı: @kanaladi" autocapitalize="off" autocorrect="off" required><button>Qoşul</button></form>
-<p id="status">Kanal adını yazıb "Qoşul" basın.</p>
-<div id="video"><div id="player"></div></div>
-<div id="title">Hələ mahnı yoxdur</div>
-<small id="artist"></small><small id="time"></small>
-<div class="row" id="who" hidden><img id="avatar" alt=""><div><small>Sifariş verən</small><b id="user"></b></div><button id="skip">Keç</button></div>
+<form id="form" hidden><input id="ch" placeholder="YouTube adı: @kanaladi" autocapitalize="off" autocorrect="off" required><button>Qoşul</button></form>
+<div id="card">
+<p id="status">Canlı yayım gözlənilir…</p>
+<div id="time"></div>
+<div id="now"><div class="label">İNDİ SƏSLƏNİR</div><div id="title">Hələ mahnı yoxdur</div><div id="artist"></div></div>
+<div id="side"><h2>Mahnı sırası</h2><ol id="queue"></ol></div>
+<div id="who" hidden><img id="avatar" alt=""><div><div class="label">SİFARİŞ VERƏN</div><div id="user"></div></div></div>
+<p id="hint"><b>!sr</b> mahnı adı yazaraq sifariş verin</p>
+</div>
 <button id="play" hidden>Səsi başlat</button>
-<h2>Mahnı sırası</h2>
-<ol id="queue"></ol>
-<p>Çatda <b>!sr mahnı adı</b> yazaraq sifariş verin.</p>
-</main>
+<div id="video"><div id="player"></div></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -50,7 +58,10 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars: { playsinline: 1, rel: 0 },
     events: {
       onReady: () => { ready = true; load(); },
-      onStateChange: e => { if (e.data === 0) advance(); },
+      onStateChange: e => {
+        if (e.data === 1) { $('play').hidden = true; $('video').classList.remove('show'); }
+        if (e.data === 0) advance();
+      },
       onError: () => advance()
     }
   });
@@ -76,19 +87,25 @@ function connect(name) {
     $('artist').textContent = current?.artist || '';
     $('user').textContent = current?.user || '';
     $('avatar').src = current?.avatar || '';
-    $('who').hidden = $('play').hidden = !current;
+    $('who').hidden = !current;
+    $('play').hidden = !current || (ready && player.getPlayerState() === 1);
     $('queue').replaceChildren(...s.queue.map(q => {
       const li = document.createElement('li'), by = document.createElement('small');
       li.textContent = q.title; by.textContent = q.user; li.append(by);
       return li;
     }));
+    if (!s.queue.length) $('queue').textContent = 'Sıra boşdur';
     load();
   };
   events.onerror = () => $('status').textContent = 'Serverlə əlaqə kəsildi, yenidən qoşulur…';
 }
 $('form').onsubmit = e => { e.preventDefault(); connect($('ch').value.trim()); };
-$('skip').onclick = advance;
-$('play').onclick = () => ready && player.playVideo();
+$('play').onclick = () => {
+  if (!ready) return;
+  player.playVideo();
+  // Telefon icazə verməsə, videoya bir dəfə toxunmaq üçün onu göstəririk
+  setTimeout(() => { if (current && player.getPlayerState() !== 1) $('video').classList.add('show'); }, 2000);
+};
 setInterval(() => {
   const left = ready && current ? Math.max(0, Math.round((player.getDuration() || 0) - (player.getCurrentTime() || 0))) : 0;
   $('time').textContent = left ? `Qalan vaxt: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
