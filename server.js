@@ -9,7 +9,6 @@ process.on('unhandledRejection', e => console.error('Xəta:', e));
 
 const app = express();
 const rooms = new Map();
-const boot = String(Date.now()); // server yenidən başlayıbsa dəyişir
 app.use(express.json());
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
@@ -17,7 +16,7 @@ const clean = v => {
   const n = String(v || '').trim().replace(/^.*youtube\.com\//i, '').split(/[/?]/)[0].replace(/^@/, '').replace(/\s+/g, '');
   return n && n.length <= 60 ? '@' + n : null;
 };
-const state = r => ({ boot, status: r.status, current: r.current, queue: r.queue });
+const state = r => ({ boot: r.boot, status: r.status, current: r.current, queue: r.queue });
 const send = r => r.clients.forEach(c => c.write(`data: ${JSON.stringify(state(r))}\n\n`));
 
 function next(r) {
@@ -61,7 +60,7 @@ async function connect(r) {
     const text = item.message.map(m => m.text || '').join('').trim();
     const m = text.match(/^!sr\s+(.{2,100})$/i);
     if (m) order(r, item, m[1]);
-    else if (/^!skip$/i.test(text) && (item.isOwner || item.isModerator)) next(r);
+    else if (/^!skip$/i.test(text) && (item.isOwner || item.isModerator)) { console.log('!skip:', item.author.name); next(r); }
   });
   chat.on('error', e => { console.error(r.handle, e.message || e); });
   chat.on('end', retry);
@@ -84,7 +83,7 @@ app.get('/events', (req, res) => {
   let r = rooms.get(key);
   if (!r) {
     if (rooms.size >= 20) return res.sendStatus(503);
-    r = { handle, queue: [], current: null, pending: 0, status: 'Axtarılır…', clients: new Set() };
+    r = { boot: `${Date.now()}`, handle, queue: [], current: null, pending: 0, status: 'Axtarılır…', clients: new Set() };
     rooms.set(key, r);
     connect(r);
   }
@@ -108,7 +107,10 @@ app.get('/events', (req, res) => {
 // Mahnı bitəndə və ya "Keç" basılanda. id təkrar keçidin qarşısını alır.
 app.post('/next', (req, res) => {
   const r = rooms.get(clean(req.body.ch)?.toLowerCase());
-  if (r && r.current && r.current.id === req.body.id) next(r);
+  if (r && r.current && r.current.id === req.body.id) {
+    console.log('Keçildi:', r.current.title, '| səbəb:', req.body.reason);
+    next(r);
+  }
   res.sendStatus(204);
 });
 

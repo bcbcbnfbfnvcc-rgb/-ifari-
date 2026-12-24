@@ -60,11 +60,14 @@ window.onYouTubeIframeAPIReady = () => {
       onStateChange: e => {
         if (e.data === 1) { $('play').hidden = true; $('video').classList.remove('show'); }
         if (e.data === 2 && current) $('play').hidden = false; // fasilə: davam düyməsi
-        if (e.data === 0) advance();
+        if (e.data === 0 && current) ended();
       },
       onError: e => {
-        $('status').textContent = `Video açılmadı (xəta ${e.data}), keçilir`;
-        advance();
+        $('status').textContent = `Video açılmadı (xəta ${e.data}), yenidən cəhd edilir`;
+        // 3 dəfə yenidən cəhd edirik, yalnız sonra keçirik
+        const id = current?.id;
+        if (++fails <= 3) setTimeout(() => { if (current?.id === id) retryAt(); }, 3000);
+        else advance('xəta ' + e.data);
       }
     }
   });
@@ -77,12 +80,23 @@ function load() {
   if (!current) { loaded = null; player.stopVideo(); return; }
   if (loaded !== current.id) {
     loaded = current.id;
+    fails = 0;
     const startSeconds = saved.current?.id === current.id ? saved.pos || 0 : 0;
     player.loadVideoById({ videoId: current.videoId, startSeconds });
-  } else if (player.getPlayerState() === 0) advance(); // bağlantı yox ikən bitib
+  } else if (player.getPlayerState() === 0) ended(); // bağlantı yox ikən bitib
 }
-function advance() {
-  if (current) fetch('/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ch: channel, id: current.id }) });
+let fails = 0;
+function retryAt() {
+  player.loadVideoById({ videoId: current.videoId, startSeconds: saved.pos || 0 });
+}
+// Mahnı doğrudan bitməyibsə, keçmirik
+function ended() {
+  const d = player.getDuration();
+  if (d && Math.max(saved.pos || 0, player.getCurrentTime()) < d - 5) retryAt();
+  else advance('bitdi');
+}
+function advance(reason) {
+  if (current) fetch('/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ch: channel, id: current.id, reason }) });
 }
 function connect(name) {
   channel = name;
