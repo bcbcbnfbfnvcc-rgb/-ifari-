@@ -63,11 +63,8 @@ window.onYouTubeIframeAPIReady = () => {
         if (e.data === 0 && current) ended();
       },
       onError: e => {
-        $('status').textContent = `Video açılmadı (xəta ${e.data}), yenidən cəhd edilir`;
-        // Müvəqqəti xətada limitsiz cəhd edirik
-        const id = current?.id;
-        if (![2, 100, 101, 150].includes(e.data)) setTimeout(() => { if (current?.id === id) retryAt(); }, 3000);
-        else advance('xəta ' + e.data);
+        console.log('Pleyer xətası:', e.data);
+        recover(e.data);
       }
     }
   });
@@ -83,6 +80,24 @@ function load() {
     const startSeconds = saved.current?.id === current.id ? saved.pos || 0 : 0;
     player.loadVideoById({ videoId: current.videoId, startSeconds });
   } else if (player.getPlayerState() === 0) ended(); // bağlantı yox ikən bitib
+}
+let failId, fails = 0;
+// Xətanı ekranda göstərmədən bərpa edir: yenidən cəhd, sonra yeni pleyer, sonda növbəti mahnı
+function recover(code) {
+  const id = current?.id;
+  if (!id) return;
+  if (failId !== id) { failId = id; fails = 0; }
+  fails++;
+  if ([2, 100, 101, 150].includes(code) || fails > 18) return advance('xəta ' + code);
+  setTimeout(() => {
+    if (current?.id !== id || !ready) return;
+    if (fails % 6) return retryAt();
+    ready = false;
+    loaded = null;
+    player.destroy();
+    $('video').innerHTML = '<div id="player"></div>';
+    window.onYouTubeIframeAPIReady();
+  }, 1000);
 }
 function retryAt() {
   player.loadVideoById({ videoId: current.videoId, startSeconds: saved.pos || 0 });
@@ -134,7 +149,7 @@ function connect(name) {
   events.onerror = () => {
     // Qısa kəsilmələri göstərmirik; brauzer imtina edərsə, özümüz yenidən qoşuluruq
     lost ??= setTimeout(() => $('status').textContent = 'Serverlə əlaqə kəsildi, yenidən qoşulur…', 8000);
-    if (events.readyState === EventSource.CLOSED) retry = setTimeout(() => connect(name), 3000);
+    if (events.readyState === EventSource.CLOSED) retry = setTimeout(() => connect(name), 1000);
   };
 }
 $('form').onsubmit = e => { e.preventDefault(); connect($('ch').value.trim()); };

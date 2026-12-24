@@ -54,7 +54,7 @@ async function connect(r) {
     chat.stop();
     r.status = 'Canlı yayım gözlənilir…';
     send(r);
-    r.timer = setTimeout(() => connect(r), 30000);
+    r.timer = setTimeout(() => connect(r), 10000);
   };
   chat.on('chat', item => {
     if (new Date(item.timestamp).getTime() < since) return;
@@ -63,7 +63,16 @@ async function connect(r) {
     if (m) order(r, item, m[1]);
     else if (/^!skip$/i.test(text) && (item.isOwner || item.isModerator)) { console.log('!skip:', item.author.name); next(r); }
   });
-  chat.on('error', e => { console.error(r.handle, e.message || e); });
+  let errors = 0, lastError = 0;
+  chat.on('error', e => {
+    if (done) return;
+    const now = Date.now();
+    errors = now - lastError < 10000 ? errors + 1 : 1;
+    lastError = now;
+    if (errors === 1) console.error(r.handle, e.message || e);
+    // Ardıcıl xəta: bu çat ölüb, bağlayıb canlını yenidən axtarırıq
+    if (errors >= 5) { console.log('Çat bağlandı, yenidən axtarılır'); retry(); }
+  });
   chat.on('end', retry);
   let liveId = '';
   chat.on('start', id => { liveId = id; console.log('Qoşuldu: https://youtu.be/' + id); });
