@@ -132,6 +132,15 @@ $('play').onclick = () => {
   // Telefon icazə verməsə, videoya bir dəfə toxunmaq üçün onu göstəririk
   setTimeout(() => { if (current && player.getPlayerState() !== 1) $('video').classList.add('show'); }, 2000);
 };
+// Mahnı kəsilsə, qaldığı yerdən davam etdirir
+function resume() {
+  if (!ready || !current || loaded !== current.id || document.hidden) return;
+  const state = player.getPlayerState();
+  if (state === 2) player.playVideo();
+  else if (state === -1 || state === 5) player.loadVideoById({ videoId: current.videoId, startSeconds: saved.pos || 0 });
+}
+setInterval(resume, 4000);
+document.addEventListener('visibilitychange', () => setTimeout(resume, 500));
 // Ekran sönməsin
 const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('click', awake);
