@@ -13,7 +13,8 @@ app.use(express.json());
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 const clean = v => {
-  const n = String(v || '').trim().replace(/^.*youtube\.com\//i, '').split(/[/?]/)[0].replace(/^@/, '').replace(/\s+/g, '');
+  const n = String(v || '').trim().replace(/^.*youtube\.com\/(channel\/)?/i, '').split(/[/?]/)[0].replace(/^@/, '').replace(/\s+/g, '');
+  if (/^UC[\w-]{22}$/.test(n)) return n; // kanal ID-si
   return n && n.length <= 60 ? '@' + n : null;
 };
 const state = r => ({ boot: r.boot, status: r.status, current: r.current, queue: r.queue });
@@ -43,7 +44,7 @@ async function order(r, item, query) {
 
 async function connect(r) {
   if (r.closed) return;
-  const chat = new LiveChat({ handle: r.handle });
+  const chat = new LiveChat(r.handle.startsWith('UC') ? { channelId: r.handle } : { handle: r.handle });
   const since = Date.now();
   r.chat = chat;
   let done = false;
@@ -73,8 +74,8 @@ async function connect(r) {
   } else retry();
 }
 
-// Railway Variables: CHANNEL=@kanaladi
-app.get('/config', (req, res) => res.json({ channel: clean(process.env.CHANNEL) }));
+// Railway Variables: CHANNEL=UC... və ya @kanaladi (yoxdursa, aşağıdakı ID)
+app.get('/config', (req, res) => res.json({ channel: clean(process.env.CHANNEL || 'UCTV7LvBZJP-yWbJ88mACzHA') }));
 
 app.get('/events', (req, res) => {
   const handle = clean(req.query.ch);
