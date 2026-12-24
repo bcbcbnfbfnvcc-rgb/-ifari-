@@ -64,9 +64,9 @@ window.onYouTubeIframeAPIReady = () => {
       },
       onError: e => {
         $('status').textContent = `Video açılmadı (xəta ${e.data}), yenidən cəhd edilir`;
-        // 3 dəfə yenidən cəhd edirik, yalnız sonra keçirik
+        // Müvəqqəti xətada limitsiz cəhd edirik
         const id = current?.id;
-        if (++fails <= 3) setTimeout(() => { if (current?.id === id) retryAt(); }, 3000);
+        if (![2, 100, 101, 150].includes(e.data)) setTimeout(() => { if (current?.id === id) retryAt(); }, 3000);
         else advance('xəta ' + e.data);
       }
     }
@@ -80,19 +80,17 @@ function load() {
   if (!current) { loaded = null; player.stopVideo(); return; }
   if (loaded !== current.id) {
     loaded = current.id;
-    fails = 0;
     const startSeconds = saved.current?.id === current.id ? saved.pos || 0 : 0;
     player.loadVideoById({ videoId: current.videoId, startSeconds });
   } else if (player.getPlayerState() === 0) ended(); // bağlantı yox ikən bitib
 }
-let fails = 0;
 function retryAt() {
   player.loadVideoById({ videoId: current.videoId, startSeconds: saved.pos || 0 });
 }
 // Mahnı doğrudan bitməyibsə, keçmirik
 function ended() {
   const d = player.getDuration();
-  if (d && Math.max(saved.pos || 0, player.getCurrentTime()) < d - 5) retryAt();
+  if (!d || Math.max(saved.pos || 0, player.getCurrentTime()) < d - 5) retryAt();
   else advance('bitdi');
 }
 function advance(reason) {
@@ -147,10 +145,13 @@ $('play').onclick = () => {
   setTimeout(() => { if (current && player.getPlayerState() !== 1) $('video').classList.add('show'); }, 2000);
 };
 // Mahnı kəsilsə, qaldığı yerdən davam etdirir
+let stuck = 0;
 function resume() {
   if (!ready || !current || loaded !== current.id || document.hidden) return;
   const state = player.getPlayerState();
-  if (state === 2) player.playVideo();
+  stuck = state === 3 ? stuck + 1 : 0;
+  if (stuck >= 4) { stuck = 0; retryAt(); }
+  else if (state === 2) player.playVideo();
   else if (state === -1 || state === 5) player.loadVideoById({ videoId: current.videoId, startSeconds: saved.pos || 0 });
 }
 setInterval(resume, 4000);
