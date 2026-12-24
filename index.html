@@ -51,7 +51,7 @@ button{background:#f2b96b;color:#132343;font-weight:700}
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 const $ = id => document.getElementById(id);
-let channel, events, current, player, ready = false, loaded;
+let channel, events, lost, retry, current, player, ready = false, loaded;
 
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', {
@@ -66,10 +66,17 @@ window.onYouTubeIframeAPIReady = () => {
     }
   });
 };
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('state')) || {}; } catch {}
+function save() { try { localStorage.setItem('state', JSON.stringify(saved)); } catch {} }
 function load() {
   if (!ready) return;
   if (!current) { loaded = null; player.stopVideo(); return; }
-  if (loaded !== current.id) { loaded = current.id; player.loadVideoById(current.videoId); }
+  if (loaded !== current.id) {
+    loaded = current.id;
+    const startSeconds = saved.current?.id === current.id ? saved.pos || 0 : 0;
+    player.loadVideoById({ videoId: current.videoId, startSeconds });
+  } else if (player.getPlayerState() === 0) advance(); // bağlantı yox ikən bitib
 }
 function advance() {
   if (current) fetch('/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ch: channel, id: current.id }) });
@@ -78,9 +85,21 @@ function connect(name) {
   channel = name;
   localStorage.setItem('ch', name);
   events?.close();
+  clearTimeout(retry);
   events = new EventSource('/events?ch=' + encodeURIComponent(name));
   events.onmessage = e => {
+    clearTimeout(lost);
+    lost = null;
     const s = JSON.parse(e.data);
+    if (saved.channel === name && saved.current && saved.boot !== s.boot && !s.current && !s.queue.length) {
+      const { current: c, queue } = saved;
+      saved.boot = s.boot; // yalnız bir dəfə cəhd edirik
+      fetch('/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ch: name, current: c, queue }) });
+      return; // musiqini dayandırmırıq
+    }
+    const pos = saved.current?.id === s.current?.id ? saved.pos : 0;
+    saved = { channel: name, boot: s.boot, current: s.current, queue: s.queue, pos };
+    save();
     current = s.current;
     $('status').textContent = s.status;
     $('title').textContent = current?.title || 'Hələ mahnı yoxdur';
@@ -97,7 +116,11 @@ function connect(name) {
     if (!s.queue.length) $('queue').textContent = 'Sıra boşdur';
     load();
   };
-  events.onerror = () => $('status').textContent = 'Serverlə əlaqə kəsildi, yenidən qoşulur…';
+  events.onerror = () => {
+    // Qısa kəsilmələri göstərmirik; brauzer imtina edərsə, özümüz yenidən qoşuluruq
+    lost ??= setTimeout(() => $('status').textContent = 'Serverlə əlaqə kəsildi, yenidən qoşulur…', 8000);
+    if (events.readyState === EventSource.CLOSED) retry = setTimeout(() => connect(name), 3000);
+  };
 }
 $('form').onsubmit = e => { e.preventDefault(); connect($('ch').value.trim()); };
 $('play').onclick = () => {
@@ -107,6 +130,10 @@ $('play').onclick = () => {
   setTimeout(() => { if (current && player.getPlayerState() !== 1) $('video').classList.add('show'); }, 2000);
 };
 setInterval(() => {
+  if (ready && current && loaded === current.id && [1, 2].includes(player.getPlayerState())) {
+    saved.pos = player.getCurrentTime();
+    save();
+  }
   const left = ready && current ? Math.max(0, Math.round((player.getDuration() || 0) - (player.getCurrentTime() || 0))) : 0;
   $('time').textContent = left ? `Qalan vaxt: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
 }, 1000);

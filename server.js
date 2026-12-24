@@ -3,8 +3,13 @@ const path = require('path');
 const yts = require('yt-search');
 const { LiveChat } = require('youtube-chat');
 
+// Bir xəta bütün serveri dayandırmasın
+process.on('uncaughtException', e => console.error('Xəta:', e));
+process.on('unhandledRejection', e => console.error('Xəta:', e));
+
 const app = express();
 const rooms = new Map();
+const boot = String(Date.now()); // server yenidən başlayıbsa dəyişir
 app.use(express.json());
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
@@ -12,7 +17,7 @@ const clean = v => {
   const n = String(v || '').trim().replace(/^.*youtube\.com\//i, '').split(/[/?]/)[0].replace(/^@/, '').replace(/\s+/g, '');
   return n && n.length <= 60 ? '@' + n : null;
 };
-const state = r => ({ status: r.status, current: r.current, queue: r.queue });
+const state = r => ({ boot, status: r.status, current: r.current, queue: r.queue });
 const send = r => r.clients.forEach(c => c.write(`data: ${JSON.stringify(state(r))}\n\n`));
 
 function next(r) {
@@ -60,7 +65,9 @@ async function connect(r) {
   });
   chat.on('error', e => { console.error(r.handle, e.message || e); });
   chat.on('end', retry);
-  if (await chat.start()) {
+  let ok = false;
+  try { ok = await chat.start(); } catch (e) { console.error(r.handle, e.message); }
+  if (ok) {
     if (r.closed) return chat.stop();
     r.status = 'Canlıya qoşuldu';
     send(r);
@@ -82,10 +89,10 @@ app.get('/events', (req, res) => {
     connect(r);
   }
   clearTimeout(r.idle);
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   r.clients.add(res);
   res.write(`data: ${JSON.stringify(state(r))}\n\n`);
-  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  const ping = setInterval(() => res.write(': ping\n\n'), 15000);
   req.on('close', () => {
     clearInterval(ping);
     r.clients.delete(res);
@@ -102,6 +109,18 @@ app.get('/events', (req, res) => {
 app.post('/next', (req, res) => {
   const r = rooms.get(clean(req.body.ch)?.toLowerCase());
   if (r && r.current && r.current.id === req.body.id) next(r);
+  res.sendStatus(204);
+});
+
+// Server yenidən başlayanda sayt yadda saxladığı mahnıları geri qaytarır
+app.post('/restore', (req, res) => {
+  const r = rooms.get(clean(req.body.ch)?.toLowerCase());
+  const valid = x => x && typeof x.id === 'string' && /^[\w-]{11}$/.test(x.videoId) && typeof x.title === 'string';
+  if (r && !r.current && !r.queue.length && valid(req.body.current)) {
+    r.current = req.body.current;
+    r.queue = (Array.isArray(req.body.queue) ? req.body.queue : []).filter(valid).slice(0, 30);
+    send(r);
+  }
   res.sendStatus(204);
 });
 
