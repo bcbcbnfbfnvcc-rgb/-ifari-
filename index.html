@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Canlı mahnı sifarişi</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:-apple-system,system-ui,sans-serif;color:#fff;background:linear-gradient(#2f5da4,#4a76ba 40%,#132343) fixed;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:auto}
+h1{font-size:22px;margin:0 0 12px}
+h2{font-size:19px;color:#ffe2ad;margin:24px 0 8px}
+form{display:flex;gap:8px}
+input,button{font:inherit;font-size:16px;border:0;border-radius:10px;padding:12px}
+input{flex:1;min-width:0}
+button{background:#f2b96b;color:#132343;font-weight:700}
+#status{opacity:.8;font-size:14px}
+#video{aspect-ratio:16/9;background:#0d1a33;border-radius:12px;overflow:hidden}
+#video iframe{width:100%;height:100%}
+#title{font-size:22px;font-weight:800;margin:14px 0 4px;overflow-wrap:anywhere}
+.row{display:flex;align-items:center;gap:12px;margin:14px 0}
+img{width:56px;height:56px;border-radius:50%;border:3px solid #f2b96b}
+.row button{margin-left:auto}
+li{margin-bottom:10px;overflow-wrap:anywhere}
+small{display:block;opacity:.75}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Canlı mahnı sifarişi</h1>
+<form id="form"><input id="ch" placeholder="YouTube adı: @kanaladi" autocapitalize="off" autocorrect="off" required><button>Qoşul</button></form>
+<p id="status">Kanal adını yazıb "Qoşul" basın.</p>
+<div id="video"><div id="player"></div></div>
+<div id="title">Hələ mahnı yoxdur</div>
+<small id="artist"></small><small id="time"></small>
+<div class="row" id="who" hidden><img id="avatar" alt=""><div><small>Sifariş verən</small><b id="user"></b></div><button id="skip">Keç</button></div>
+<button id="play" hidden>Səsi başlat</button>
+<h2>Mahnı sırası</h2>
+<ol id="queue"></ol>
+<p>Çatda <b>!sr mahnı adı</b> yazaraq sifariş verin.</p>
+</main>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const $ = id => document.getElementById(id);
+let channel, events, current, player, ready = false, loaded;
+
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => { ready = true; load(); },
+      onStateChange: e => { if (e.data === 0) advance(); },
+      onError: () => advance()
+    }
+  });
+};
+function load() {
+  if (!ready) return;
+  if (!current) { loaded = null; player.stopVideo(); return; }
+  if (loaded !== current.id) { loaded = current.id; player.loadVideoById(current.videoId); }
+}
+function advance() {
+  if (current) fetch('/next', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ch: channel, id: current.id }) });
+}
+function connect(name) {
+  channel = name;
+  localStorage.setItem('ch', name);
+  events?.close();
+  events = new EventSource('/events?ch=' + encodeURIComponent(name));
+  events.onmessage = e => {
+    const s = JSON.parse(e.data);
+    current = s.current;
+    $('status').textContent = s.status;
+    $('title').textContent = current?.title || 'Hələ mahnı yoxdur';
+    $('artist').textContent = current?.artist || '';
+    $('user').textContent = current?.user || '';
+    $('avatar').src = current?.avatar || '';
+    $('who').hidden = $('play').hidden = !current;
+    $('queue').replaceChildren(...s.queue.map(q => {
+      const li = document.createElement('li'), by = document.createElement('small');
+      li.textContent = q.title; by.textContent = q.user; li.append(by);
+      return li;
+    }));
+    load();
+  };
+  events.onerror = () => $('status').textContent = 'Serverlə əlaqə kəsildi, yenidən qoşulur…';
+}
+$('form').onsubmit = e => { e.preventDefault(); connect($('ch').value.trim()); };
+$('skip').onclick = advance;
+$('play').onclick = () => ready && player.playVideo();
+setInterval(() => {
+  const left = ready && current ? Math.max(0, Math.round((player.getDuration() || 0) - (player.getCurrentTime() || 0))) : 0;
+  $('time').textContent = left ? `Qalan vaxt: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+}, 1000);
+fetch('/config').then(r => r.json()).catch(() => ({})).then(({ channel: fixed }) => {
+  $('form').hidden = !!fixed;
+  const name = fixed || localStorage.getItem('ch');
+  if (name) { $('ch').value = name; connect(name); }
+});
+</script>
+</body>
+</html>
