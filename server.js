@@ -65,17 +65,19 @@ async function connect(r) {
   });
   chat.on('error', e => { console.error(r.handle, e.message || e); });
   chat.on('end', retry);
+  let liveId = '';
+  chat.on('start', id => { liveId = id; console.log('Qoşuldu: https://youtu.be/' + id); });
   let ok = false;
   try { ok = await chat.start(); } catch (e) { console.error(r.handle, e.message); }
   if (ok) {
     if (r.closed) return chat.stop();
-    r.status = 'Canlıya qoşuldu';
+    r.status = `Çata qoşuldu: youtu.be/${liveId}`;
     send(r);
   } else retry();
 }
 
-// Railway Variables: CHANNEL=UC... və ya @kanaladi (yoxdursa, aşağıdakı ID)
-app.get('/config', (req, res) => res.json({ channel: clean(process.env.CHANNEL || 'UCTV7LvBZJP-yWbJ88mACzHA') }));
+// Railway Variables: CHANNEL=UC... və ya @kanaladi (istəyə görə; saytda yazılan ad üstündür)
+app.get('/config', (req, res) => res.json({ channel: clean(process.env.CHANNEL) }));
 
 app.get('/events', (req, res) => {
   const handle = clean(req.query.ch);
