@@ -30,8 +30,7 @@ input,button{font:inherit;font-size:16px;border:0;border-radius:10px;padding:12p
 input{flex:1;min-width:0}
 button{background:#f2b96b;color:#132343;font-weight:700}
 #play{margin-top:16px}
-#video{position:fixed;left:0;bottom:0;width:320px;height:180px;opacity:0;pointer-events:none}
-#video.show{position:static;opacity:1;pointer-events:auto;margin-top:12px}
+#video{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:200px;height:200px;border-radius:10px;overflow:hidden}
 #video iframe{width:100%;height:100%}
 [hidden]{display:none!important}
 </style>
@@ -60,9 +59,13 @@ window.onYouTubeIframeAPIReady = () => {
       onReady: () => { ready = true; load(); },
       onStateChange: e => {
         if (e.data === 1) { $('play').hidden = true; $('video').classList.remove('show'); }
+        if (e.data === 2 && current) $('play').hidden = false; // fasilə: davam düyməsi
         if (e.data === 0) advance();
       },
-      onError: () => advance()
+      onError: e => {
+        $('status').textContent = `Video açılmadı (xəta ${e.data}), keçilir`;
+        advance();
+      }
     }
   });
 };
@@ -129,6 +132,11 @@ $('play').onclick = () => {
   // Telefon icazə verməsə, videoya bir dəfə toxunmaq üçün onu göstəririk
   setTimeout(() => { if (current && player.getPlayerState() !== 1) $('video').classList.add('show'); }, 2000);
 };
+// Ekran sönməsin
+const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('click', awake);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+awake();
 setInterval(() => {
   if (ready && current && loaded === current.id && [1, 2].includes(player.getPlayerState())) {
     saved.pos = player.getCurrentTime();
